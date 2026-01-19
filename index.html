@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simulación: El Arco de Plasma</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #0f172a; font-family: 'Segoe UI', sans-serif; }
+        canvas { display: block; }
+        
+        /* Panel Info */
+        .info-panel {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            width: 280px;
+            background: rgba(15, 23, 42, 0.8);
+            backdrop-filter: blur(8px);
+            padding: 15px;
+            border-radius: 12px;
+            border-left: 4px solid #38bdf8;
+            pointer-events: none;
+            z-index: 10;
+        }
+        
+        /* Panel Control */
+        .control-panel {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            width: 240px;
+            background: rgba(15, 23, 42, 0.9);
+            backdrop-filter: blur(10px);
+            padding: 20px;
+            border-radius: 16px;
+            border: 1px solid rgba(56, 189, 248, 0.3);
+            box-shadow: 0 10px 30px rgba(0,0,0,0.6);
+            z-index: 10;
+        }
+
+        /* Botón de Cebado (Cortocircuito) */
+        .strike-btn {
+            background: linear-gradient(135deg, #fbbf24, #d97706);
+            color: #fff;
+            text-shadow: 0 1px 2px rgba(0,0,0,0.3);
+            border: none;
+            width: 100%;
+            padding: 12px;
+            border-radius: 8px;
+            font-size: 0.9rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            cursor: pointer;
+            transition: all 0.1s;
+            box-shadow: 0 4px 0 #92400e;
+            margin-bottom: 10px;
+            display: flex; align-items: center; justify-content: center; gap: 8px;
+        }
+        .strike-btn:active {
+            transform: translateY(4px);
+            box-shadow: 0 0 0 #92400e;
+            filter: brightness(1.2);
+        }
+        .strike-btn:hover { filter: brightness(1.1); }
+
+        /* Botón de Pausa */
+        .pause-btn {
+            background: #334155;
+            color: white;
+            border: 1px solid #475569;
+            width: 100%;
+            padding: 8px;
+            border-radius: 6px;
+            font-size: 0.8rem;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: flex; justify-content: center; gap: 8px;
+            margin-bottom: 20px;
+        }
+        .pause-btn:hover { background: #475569; }
+        .pause-btn.active { background: #ef4444; border-color: #f87171; }
+
+        input[type=range] {
+            width: 100%;
+            height: 8px;
+            margin: 12px 0;
+            background: #334155;
+            border-radius: 4px;
+            outline: none;
+            -webkit-appearance: none;
+            cursor: pointer;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none; width: 22px; height: 22px;
+            background: #38bdf8; border: 3px solid #fff; border-radius: 50%;
+            box-shadow: 0 0 15px #38bdf8; transition: transform 0.1s;
+        }
+        input[type=range]::-webkit-slider-thumb:hover { transform: scale(1.1); }
+
+        .status-badge {
+            text-align: center; font-weight: 700; font-size: 0.9rem;
+            padding: 10px; border-radius: 6px; margin-top: 5px;
+            transition: all 0.3s;
+        }
+        .st-neutral { background: #1e293b; color: #94a3b8; border: 1px solid #334155; }
+        .st-plasma { 
+            background: linear-gradient(45deg, #1d4ed8, #60a5fa); 
+            color: #fff; border: 1px solid #93c5fd;
+            box-shadow: 0 0 25px rgba(59, 130, 246, 0.6);
+            animation: pulse 0.5s infinite alternate;
+            text-shadow: 0 0 10px white;
+        }
+        @keyframes pulse { 
+            from { box-shadow: 0 0 20px rgba(59, 130, 246, 0.5); opacity: 0.9; }
+            to { box-shadow: 0 0 40px rgba(59, 130, 246, 0.9); opacity: 1; } 
+        }
+        
+        @media (max-width: 768px) {
+            .control-panel { bottom: 10px; right: 10px; width: 180px; }
+            .info-panel { top: 10px; left: 10px; width: 220px; padding: 10px; }
+        }
+    </style>
+</head>
+<body class="text-white">
+
+    <!-- Info -->
+    <div class="info-panel">
+        <h1 class="text-sky-400 font-bold mb-2 text-lg">Naturaleza del Arco</h1>
+        <p class="text-xs text-gray-300 mb-3 leading-relaxed">
+            El aire es aislante. Para volverlo conductor (Plasma), necesitamos ionizarlo mediante el calor de un <strong>cortocircuito</strong> inicial.
+        </p>
+        <div class="space-y-2 text-xs text-gray-300 font-semibold border-t border-gray-700 pt-2">
+            <div class="flex items-center"><div class="w-3 h-3 rounded-full bg-red-500 mr-2 border border-red-300 flex justify-center items-center text-[8px] text-white">+</div> Núcleo (Protones)</div>
+            <div class="flex items-center"><div class="w-3 h-3 rounded-full bg-gradient-to-br from-white to-gray-400 mr-2 border border-gray-500"></div> Neutrones (Masa)</div>
+            <div class="flex items-center"><div class="w-3 h-3 rounded-full bg-blue-400 mr-2 border border-white flex justify-center items-center text-[8px] text-white">-</div> Electrones Libres</div>
+        </div>
+    </div>
+
+    <canvas id="simCanvas"></canvas>
+
+    <!-- Controles -->
+    <div class="control-panel">
+        
+        <button id="strikeBtn" class="strike-btn">
+            <span>⚡ Cebar Electrodo</span>
+        </button>
+        <p class="text-[10px] text-yellow-500 text-center mb-4 leading-tight">
+            (Provoca cortocircuito y calor)
+        </p>
+
+        <button id="pauseBtn" class="pause-btn">
+            <span>⏸</span> <span>Pausar</span>
+        </button>
+
+        <div class="flex justify-between items-end">
+            <label class="text-sky-300 font-bold text-[10px] uppercase">Potencia / Amperaje</label>
+            <span id="energyTxt" class="font-mono font-bold text-xs">0%</span>
+        </div>
+        
+        <input type="range" id="energySlider" min="0" max="100" value="0">
+        
+        <div id="statusBadge" class="status-badge st-neutral">
+            AIRE AISLANTE
+        </div>
+    </div>
+
+<script>
+    const canvas = document.getElementById('simCanvas');
+    const ctx = canvas.getContext('2d');
+    const slider = document.getElementById('energySlider');
+    const energyTxt = document.getElementById('energyTxt');
+    const statusBadge = document.getElementById('statusBadge');
+    const strikeBtn = document.getElementById('strikeBtn');
+    const pauseBtn = document.getElementById('pauseBtn');
+
+    let width, height, centerX, centerY;
+    
+    // Variables de Estado
+    let energy = 0;           // Nivel del slider (Amperaje de la máquina)
+    let currentEnergy = 0;    // Energía real en el átomo (afectada por el cortocircuito)
+    let isPlasma = false;
+    let isPaused = false;     // Variable de pausa
+    let angleOffset = 0;
+    let flashOpacity = 0;     // Para el destello del cortocircuito
+
+    // Configuración 3D
+    const FOCAL_LENGTH = 600; 
+    const SHELL_RADIUS = 200; 
+    const NUCLEUS_RADIUS_SPREAD = 40; 
+
+    // Objetos
+    let particles = [];
+    let electrons = [];
+
+    function initNucleus() {
+        particles = [];
+        for(let i=0; i<14; i++) {
+            const theta = Math.random() * Math.PI * 2;
+            const phi = Math.acos(2 * Math.random() - 1);
+            const r = Math.random() * NUCLEUS_RADIUS_SPREAD;
+            
+            particles.push({
+                x: r * Math.sin(phi) * Math.cos(theta),
+                y: r * Math.sin(phi) * Math.sin(theta),
+                z: r * Math.cos(phi),
+                type: i < 7 ? 'proton' : 'neutron',
+                baseSize: 16 + Math.random()*4 
+            });
+        }
+    }
+
+    function initElectrons() {
+        electrons = [];
+        for(let i=0; i<5; i++) {
+            electrons.push({
+                id: i,
+                angle: (i / 5) * Math.PI * 2,
+                speed: 0.02 + Math.random()*0.01,
+                radius: SHELL_RADIUS,
+                tiltX: (Math.random() - 0.5) * 2,
+                tiltY: (Math.random() - 0.5) * 2,
+                isFree: false,
+                x: 0, y: 0, z: 0,
+                vx: 0, vy: 0, vz: 0
+            });
+        }
+    }
+
+    function resize() {
+        width = window.innerWidth;
+        height = window.innerHeight;
+        canvas.width = width;
+        canvas.height = height;
+        centerX = width / 2;
+        centerY = height / 2;
+    }
+    
+    function project(x, y, z) {
+        const rotY = angleOffset * 0.2; 
+        const cosY = Math.cos(rotY);
+        const sinY = Math.sin(rotY);
+
+        const xRot = x * cosY - z * sinY;
+        const zRot = x * sinY + z * cosY;
+
+        const scale = FOCAL_LENGTH / (FOCAL_LENGTH + zRot + 250);
+        
+        return {
+            x: centerX + xRot * scale,
+            y: centerY + y * scale,
+            scale: scale,
+            zOrder: zRot
+        };
+    }
+
+    // --- LÓGICA DE INTERACCIÓN ---
+
+    // Cebado del arco
+    strikeBtn.addEventListener('mousedown', () => {
+        if (!isPaused) { // Solo si no está pausado
+            flashOpacity = 1.0; 
+            currentEnergy = 120;
+        }
+    });
+
+    // Pausa
+    pauseBtn.addEventListener('click', () => {
+        isPaused = !isPaused;
+        pauseBtn.innerHTML = isPaused ? "<span>▶</span> <span>Reanudar</span>" : "<span>⏸</span> <span>Pausar</span>";
+        pauseBtn.classList.toggle('active');
+    });
+
+    function updatePhysics() {
+        if (isPaused) return; // Detener actualizaciones si está pausado
+
+        // La energía actual tiende a bajar hacia donde esté el slider
+        if (currentEnergy > energy) {
+            currentEnergy -= 2; 
+        } else {
+            currentEnergy = energy;
+        }
+
+        // Umbral de Arco
+        if (currentEnergy > 80) {
+            if (!isPlasma) { isPlasma = true; updateUI(); }
+            
+            electrons.forEach(e => {
+                if(!e.isFree && Math.random() < 0.05) { 
+                    e.isFree = true;
+                    const mag = Math.sqrt(e.x*e.x + e.y*e.y + e.z*e.z);
+                    const speed = 6 + Math.random() * 6; 
+                    e.vx = (e.x / mag) * speed;
+                    e.vy = (e.y / mag) * speed;
+                    e.vz = (e.z / mag) * speed;
+                }
+            });
+        } else {
+            if (isPlasma) {
+                isPlasma = false; updateUI();
+                electrons.forEach(e => {
+                    if(e.isFree) {
+                        e.isFree = false;
+                        e.radius = SHELL_RADIUS * 4; 
+                    }
+                });
+            }
+        }
+
+        // Movimiento
+        electrons.forEach(e => {
+            if (e.isFree) {
+                e.x += e.vx; e.y += e.vy; e.z += e.vz;
+                const limit = 800;
+                if(Math.abs(e.x) > limit) e.vx *= -1;
+                if(Math.abs(e.y) > height/1.2) e.vy *= -1;
+                if(Math.abs(e.z) > limit) e.vz *= -1;
+            } else {
+                if(e.radius > SHELL_RADIUS && currentEnergy < 80) {
+                    e.radius -= (e.radius - SHELL_RADIUS) * 0.1;
+                }
+                e.angle += e.speed + (currentEnergy * 0.0005);
+                
+                const jitter = (currentEnergy/100) * 20; 
+                const r = e.radius + (Math.random()-0.5)*jitter;
+
+                const baseX = Math.cos(e.angle) * r;
+                const baseY = Math.sin(e.angle) * r;
+                
+                e.x = baseX * Math.cos(e.tiltY);
+                e.z = baseX * Math.sin(e.tiltY);
+                e.y = baseY * Math.cos(e.tiltX) + e.z * Math.sin(e.tiltX);
+                e.z = -baseY * Math.sin(e.tiltX) + e.z * Math.cos(e.tiltX);
+            }
+        });
+
+        angleOffset += 0.005;
+        if(flashOpacity > 0) flashOpacity -= 0.05; 
+    }
+
+    function loop() {
+        updatePhysics();
+        draw();
+        requestAnimationFrame(loop);
+    }
+
+    function draw() {
+        // Fondo dinámico
+        let bgR = 15, bgG = 23, bgB = 42;
+        if (isPlasma) {
+            // Si está pausado, congelar el parpadeo también
+            if (!isPaused) {
+                const flicker = Math.random() * 20;
+                bgR = 30 + flicker; 
+                bgG = 60 + flicker; 
+                bgB = 100 + flicker; 
+            } else {
+                 // Color fijo de plasma si está pausado
+                bgR = 40; bgG = 70; bgB = 110;
+            }
+        }
+
+        ctx.fillStyle = `rgb(${bgR}, ${bgG}, ${bgB})`;
+        ctx.fillRect(0, 0, width, height);
+
+        // Flash de cortocircuito
+        if (flashOpacity > 0) {
+            ctx.fillStyle = `rgba(255, 255, 255, ${flashOpacity})`;
+            ctx.fillRect(0, 0, width, height);
+        }
+
+        // Rayos de arco si es plasma
+        if (isPlasma && (!isPaused && Math.random() > 0.7)) {
+            ctx.strokeStyle = `rgba(200, 230, 255, ${Math.random()*0.5})`;
+            ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.moveTo(Math.random()*width, 0); ctx.lineTo(centerX, centerY); ctx.stroke();
+        }
+
+        // Dibujar elementos
+        electrons.forEach(e => {
+             if (!e.isFree) {
+                ctx.beginPath();
+                const steps = 50;
+                for(let i=0; i<=steps; i++) {
+                    const theta = (i/steps) * Math.PI * 2;
+                    const r = SHELL_RADIUS;
+                    const bx = Math.cos(theta) * r;
+                    const by = Math.sin(theta) * r;
+                    let ox = bx * Math.cos(e.tiltY);
+                    let oz = bx * Math.sin(e.tiltY);
+                    let oy = by * Math.cos(e.tiltX) + oz * Math.sin(e.tiltX);
+                    oz = -by * Math.sin(e.tiltX) + oz * Math.cos(e.tiltX);
+                    const pos = project(ox, oy, oz);
+                    
+                    if(pos.scale > 0) {
+                        if (i===0) ctx.moveTo(pos.x, pos.y); else ctx.lineTo(pos.x, pos.y);
+                    }
+                }
+                ctx.strokeStyle = `rgba(56, 189, 248, ${0.1 + (currentEnergy/600)})`;
+                ctx.lineWidth = 1;
+                ctx.stroke();
+             }
+        });
+
+        let renderList = [];
+
+        // Núcleo
+        const shake = isPaused ? 0 : (currentEnergy/100) * 6; // Sin vibración en pausa
+        particles.forEach(p => {
+            const pos = project(p.x + (Math.random()-0.5)*shake, p.y + (Math.random()-0.5)*shake, p.z + (Math.random()-0.5)*shake);
+            renderList.push({ type: 'nucleus', ptype: p.type, x: pos.x, y: pos.y, scale: pos.scale, zOrder: pos.zOrder, size: p.baseSize });
+        });
+
+        // Electrones
+        electrons.forEach(e => {
+            const pos = project(e.x, e.y, e.z);
+            renderList.push({ type: 'electron', isFree: e.isFree, x: pos.x, y: pos.y, scale: pos.scale, zOrder: pos.zOrder });
+        });
+
+        renderList.sort((a, b) => a.zOrder - b.zOrder);
+
+        // Halo central
+        if(currentEnergy > 20) {
+            const core = project(0,0,0);
+            if(core.scale > 0) {
+                const r = Math.max(0, 100 * core.scale + (currentEnergy));
+                const grad = ctx.createRadialGradient(core.x, core.y, Math.max(0, 20*core.scale), core.x, core.y, r);
+                grad.addColorStop(0, `rgba(200, 220, 255, ${currentEnergy/200})`);
+                grad.addColorStop(1, 'rgba(0,0,0,0)');
+                ctx.fillStyle = grad; ctx.beginPath(); ctx.arc(core.x, core.y, r, 0, Math.PI*2); ctx.fill();
+            }
+        }
+
+        renderList.forEach(obj => {
+            if (obj.scale <= 0) return;
+
+            const depthAlpha = Math.max(0.4, 1 - (obj.zOrder + 200) / 1000);
+
+            if (obj.type === 'nucleus') {
+                const r = Math.max(0, obj.size * obj.scale);
+                ctx.beginPath(); ctx.arc(obj.x, obj.y, r, 0, Math.PI*2);
+                
+                const grad = ctx.createRadialGradient(obj.x - r*0.3, obj.y - r*0.3, 0, obj.x, obj.y, r);
+                
+                if (obj.ptype === 'proton') {
+                    grad.addColorStop(0, `rgba(255, 100, 100, ${depthAlpha})`);
+                    grad.addColorStop(1, `rgba(180, 0, 0, ${depthAlpha})`);
+                    ctx.fillStyle = grad; ctx.fill();
+                    ctx.fillStyle = `rgba(255,255,255,${depthAlpha})`;
+                    ctx.font = `bold ${Math.max(10, r*1.2)}px Arial`; 
+                    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                    ctx.fillText('+', obj.x, obj.y + (r*0.1));
+                } else {
+                    grad.addColorStop(0, `rgba(255, 255, 255, ${depthAlpha})`); 
+                    grad.addColorStop(1, `rgba(100, 116, 139, ${depthAlpha})`); 
+                    ctx.fillStyle = grad; ctx.fill();
+                }
+
+            } else if (obj.type === 'electron') {
+                const r = Math.max(0, (obj.isFree ? 14 : 9) * obj.scale);
+                ctx.shadowBlur = obj.isFree ? 20 : 0;
+                ctx.shadowColor = '#fff';
+                ctx.beginPath(); ctx.arc(obj.x, obj.y, r, 0, Math.PI*2);
+                ctx.fillStyle = obj.isFree ? '#ffffff' : '#38bdf8';
+                ctx.fill();
+                ctx.shadowBlur = 0;
+
+                ctx.fillStyle = obj.isFree ? 'black' : 'rgba(0,0,0,0.6)';
+                ctx.font = `bold ${Math.max(8, r*1.4)}px Arial`;
+                ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                ctx.fillText('-', obj.x, obj.y);
+
+                if (obj.isFree) {
+                    ctx.fillStyle = '#fff'; ctx.font = '12px Arial';
+                    ctx.fillText("¡LIBRE!", obj.x, obj.y - r - 8);
+                }
+            }
+        });
+    }
+
+    function updateUI() {
+        if (isPlasma) {
+            statusBadge.innerHTML = "⚡ ARCO ELÉCTRICO (PLASMA)";
+            statusBadge.className = "status-badge st-plasma";
+        } else {
+            statusBadge.innerHTML = "AIRE AISLANTE (SIN ARCO)";
+            statusBadge.className = "status-badge st-neutral";
+        }
+    }
+
+    slider.addEventListener('input', (e) => {
+        energy = parseInt(e.target.value);
+        energyTxt.innerText = energy + "%";
+    });
+
+    window.addEventListener('resize', resize);
+    
+    initNucleus();
+    initElectrons();
+    resize();
+    loop();
+
+</script>
+</body>
+</html>
